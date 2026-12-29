@@ -1,0 +1,105 @@
+name: Preparar candidatos AMD64
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preparar:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Conferir origem e testar
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]] || exit 2
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          python tools/check_docs.py
+          npm --prefix web ci
+          npm --prefix web test
+          npm --prefix web run build
+          go vet ./...
+          go test -count=1 ./...
+          python -m pip install openpyxl==3.1.5 pdfplumber==0.11.11 pyinstaller==6.22.3 pymupdf==1.28.2
+          PYTHONPATH=tools/importador/src python -m unittest discover -s tools/importador/tests
+      - name: Preparar Windows e conferir o fluxo no Edge
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./packaging/windows/build.ps1 -Version $env:VERSION
+          $env:ALECE_TEST_BINARY=(Get-ChildItem build/windows-*/files/alece.exe -File -ErrorAction Stop).FullName
+          node web/e2e.mjs
+          if ($LASTEXITCODE) { throw "Fluxo incompleto" }
+          Push-Location web
+          try { node visual.mjs; if ($LASTEXITCODE) { throw "Falha visual" } } finally { Pop-Location }
+      - name: Preparar Linux e testar NAS
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export APPIMAGETOOL="$RUNNER_TEMP/appimagetool.AppImage"
+          curl -fsSL https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o "$APPIMAGETOOL"
+          echo "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03  $APPIMAGETOOL" | sha256sum -c -
+          chmod +x "$APPIMAGETOOL"
+          bash packaging/linux/build.sh
+          bash packaging/docker/test.sh "$VERSION"
+          docker save "alece-local:$VERSION" | gzip > "dist/alece-$VERSION-nas-amd64.tar.gz"
+          sed "s|caiotomaz/alece:latest|alece-local:$VERSION|g" build/alece.yaml > "dist/alece-$VERSION-nas-amd64.yaml"
+          docker compose -f "dist/alece-$VERSION-nas-amd64.yaml" config -q
+          git archive --format=tar.gz --prefix="alece-$VERSION/" -o "dist/alece-$VERSION-source.tar.gz" HEAD
+      - name: Inventariar pacote Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:SYFT_CHECK_FOR_APP_UPDATE='false'
+          $archive=Join-Path $env:RUNNER_TEMP 'syft.zip'
+          Invoke-WebRequest https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_windows_amd64.zip -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive).Hash -ne 'ded1dc54ffa38b527ec49d075ae3725ed1b772582c0388a848cfdaebbae73d5f') { throw 'Verificação do Syft falhou' }
+          Expand-Archive -LiteralPath $archive -DestinationPath "$env:RUNNER_TEMP/syft"
+          $stage=(Get-Item build/windows-*/files).FullName
+          $out="$PWD/dist/alece-$env:VERSION-windows-amd64.spdx.json"
+          Push-Location -LiteralPath $stage
+          try { & "$env:RUNNER_TEMP/syft/syft.exe" dir:. --source-name alece-windows-amd64 --source-version $env:VERSION -o "spdx-json=$out" } finally { Pop-Location }
+      - name: Inventariar AppImage e imagem NAS
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SYFT_CHECK_FOR_APP_UPDATE=false
+          curl -fsSL https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/syft.tar.gz"
+          echo "8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8  $RUNNER_TEMP/syft.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/syft.tar.gz" -C "$RUNNER_TEMP" syft
+          "$RUNNER_TEMP/syft" "docker:alece-local:$VERSION" -o "spdx-json=dist/alece-$VERSION-nas-amd64.spdx.json"
+          root="$PWD"
+          cd "$RUNNER_TEMP"
+          "$root/build/alece-v$VERSION.AppImage" --appimage-extract > /dev/null
+          cd squashfs-root
+          "$RUNNER_TEMP/syft" dir:. --source-name alece-linux-amd64 --source-version "$VERSION" -o "spdx-json=$root/dist/alece-$VERSION-linux-amd64.spdx.json"
+      - name: Calcular hashes
+        shell: bash
+        run: |
+          cd dist
+          sha256sum alece-* > "SHA256SUMS-$RUNNER_OS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: candidato-${{ runner.os }}-amd64
+          path: dist/
+          if-no-files-found: error

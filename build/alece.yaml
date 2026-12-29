@@ -1,0 +1,74 @@
+name: alece
+services:
+  alece:
+    image: caiotomaz/alece:latest
+    platform: linux/amd64
+    container_name: alece
+    restart: unless-stopped
+    ports:
+      - target: 8080
+        published: "${ALECE_PORT:-19761}"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/alece
+        target: /data
+    environment:
+      ALECE_MODE: nas
+      ALECE_DOCKER_IMAGE: caiotomaz/alece:latest
+      ALECE_ADDR: 0.0.0.0:8080
+      ALECE_DATA_DIR: /data
+      TZ: "${TZ:-America/Sao_Paulo}"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import http.client; c=http.client.HTTPConnection('127.0.0.1', 8080, timeout=3); c.request('GET', '/healthz'); r=c.getresponse(); assert r.status == 200"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    x-casaos:
+      architectures:
+        - amd64
+      main: alece
+      description:
+        pt_br: Finanças pessoais e familiares, com os dados sob o seu controle.
+        en_us: Personal and family finance manager with local data control.
+      tagline:
+        pt_br: Organize contas, despesas, faturas e reserva de emergência
+        en_us: Track accounts, expenses, bills and emergency fund
+      developer: ALECE
+      author: Caio Tomaz
+      category: Finance
+      port_map: "19761"
+      scheme: http
+      index: /
+      title:
+        en_us: ALECE
+        pt_br: ALECE
+      volumes:
+        - container: /data
+          description:
+            pt_br: Banco de dados SQLite, backups e logs da instalação.
+            en_us: SQLite database, backups and runtime logs.
+      ports:
+        - container: "8080"
+          description:
+            pt_br: Porta web do ALECE.
+            en_us: ALECE web interface port.
+x-casaos:
+  architectures:
+    - amd64
+  main: alece
+  store_app_id: alece
+  category: Finance
+  title:
+    en_us: ALECE
+    pt_br: ALECE
+  port_map: "19761"
+  index: /

@@ -1,0 +1,2 @@
+ALTER TABLE profiles ADD COLUMN emoji TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN avatar_data BLOB;

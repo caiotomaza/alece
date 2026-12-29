@@ -1,0 +1,1 @@
+"""Leitor local de documentos financeiros do ALECE."""

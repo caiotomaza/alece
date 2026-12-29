@@ -1,0 +1,12 @@
+; Textos em Português do Brasil para o instalador oficial do ALECE.
+LangString addOrReinstall ${LANG_PORTUGUESEBR} "Atualizar ou reinstalar (mantém seus dados e backups)"
+LangString alreadyInstalled ${LANG_PORTUGUESEBR} "Já instalado"
+LangString alreadyInstalledLong ${LANG_PORTUGUESEBR} "${PRODUCTNAME} ($ExistingVersion) já está instalado. Selecione a operação que deseja realizar e clique em Próximo para continuar."
+LangString chooseMaintenanceOption ${LANG_PORTUGUESEBR} "Escolha a opção de manutenção a realizar."
+LangString createDesktop ${LANG_PORTUGUESEBR} "Criar atalho na área de trabalho"
+LangString uninstallApp ${LANG_PORTUGUESEBR} "Desinstalar ${PRODUCTNAME}"
+LangString deleteAppData ${LANG_PORTUGUESEBR} "Remover dados do programa (banco de dados, fotos, configurações e backups)"
+LangString appRunningClosing ${LANG_PORTUGUESEBR} "Encerrando instância em execução do ${PRODUCTNAME}..."
+LangString creatingBackup ${LANG_PORTUGUESEBR} "Criando backup preventivo antes de atualizar..."
+LangString configuringPermissions ${LANG_PORTUGUESEBR} "Configurando pastas de dados e permissões..."
+LangString registeringSystem ${LANG_PORTUGUESEBR} "Registrando ${PRODUCTNAME} nos aplicativos do Windows..."

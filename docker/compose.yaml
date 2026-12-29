@@ -1,0 +1,30 @@
+services:
+  alece:
+    platform: linux/amd64
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "${ALECE_BIND:-127.0.0.1}:${ALECE_PORT:-19761}:8080"
+    volumes:
+      - alece-data:/data
+    environment:
+      ALECE_MODE: nas
+      ALECE_ADDR: 0.0.0.0:8080
+      ALECE_DATA_DIR: /data
+      TZ: "${TZ:-America/Sao_Paulo}"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import http.client; c=http.client.HTTPConnection('127.0.0.1', 8080, timeout=3); c.request('GET', '/healthz'); r=c.getresponse(); assert r.status == 200"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+volumes:
+  alece-data:
